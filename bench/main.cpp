@@ -65,10 +65,9 @@ int main() {
     orderbook::Quantity quantity{quantityDist(rng)};
     std::int64_t targetId{
         (type == cancel && !limitOrders.empty())
-            ? limitOrders[std::clamp(
-                  static_cast<std::size_t>(limitOrders.size() -
-                                           cancelDist(rng) * 1000),
-                  static_cast<std::size_t>(0), limitOrders.size() - 1)]
+            ? limitOrders[static_cast<std::size_t>(std::clamp(
+                  static_cast<int>(limitOrders.size() - cancelDist(rng) * 1000),
+                  0, static_cast<int>(limitOrders.size() - 1)))]
             : -1};
 
     if (type == limit)
