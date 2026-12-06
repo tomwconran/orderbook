@@ -37,7 +37,6 @@ int main() {
   constexpr int seed{42};
   constexpr int nOrders{1'000'000};
   constexpr int nWarmup{10'000};
-  constexpr bool timeIndividial{true};
 
   std::mt19937_64 rng{seed};
 
@@ -94,6 +93,11 @@ int main() {
     }
   };
 
+  const auto getPercentileIndex = [](double p) {
+    return static_cast<std::size_t>(
+        std::clamp(static_cast<int>(nOrders * p), 0, nOrders - 1));
+  };
+
   orderbook::Book warmupBook{};
   Stats warmupStats{};
 
@@ -101,50 +105,55 @@ int main() {
     testBook(warmupBook, ops[i], warmupStats);
   }
 
-  orderbook::Book book{};
-  Stats stats{};
-  if (timeIndividial)
-    stats.times.reserve(nOrders);
+  const auto test = [&testBook, &ops, &getPercentileIndex](bool timeIndividual,
+                                                           bool printStats) {
+    orderbook::Book book{};
+    Stats stats{};
+    if (timeIndividual)
+      stats.times.reserve(nOrders);
 
-  auto start = Clock::now();
-  auto previous = Clock::now();
+    auto start = Clock::now();
+    auto previous = Clock::now();
 
-  for (std::size_t i{0}; i < nOrders; ++i) {
-    testBook(book, ops[i], stats);
-    if (timeIndividial) {
-      auto now = Clock::now();
-      stats.times.push_back(
-          std::chrono::duration_cast<std::chrono::nanoseconds>(now - previous)
-              .count());
-      previous = now;
+    for (std::size_t i{0}; i < nOrders; ++i) {
+      testBook(book, ops[i], stats);
+      if (timeIndividual) {
+        auto now = Clock::now();
+        stats.times.push_back(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(now - previous)
+                .count());
+        previous = now;
+      }
     }
-  }
 
-  auto end = Clock::now();
+    auto end = Clock::now();
 
-  std::ranges::sort(stats.times);
+    std::ranges::sort(stats.times);
 
-  const auto getPercentileIndex = [](double p) {
-    return static_cast<std::size_t>(
-        std::clamp(static_cast<int>(nOrders * p), 0, nOrders - 1));
+    auto totalTime{
+        std::chrono::duration_cast<std::chrono::nanoseconds>(end - start)
+            .count()};
+
+    std::streamsize p{std::cout.precision()};
+
+    if (printStats)
+      std::cout << "Limits: " << stats.limits << "\nCancels: " << stats.cancels
+                << "\nMarkets: " << stats.markets
+                << "\nCancel Successes: " << stats.cancelSuccess << '\n';
+    if (!timeIndividual)
+      std::cout << "Total time: " << totalTime
+                << "ns\nTime per order: " << std::fixed << std::setprecision(1)
+                << static_cast<double>(totalTime) / nOrders << std::defaultfloat
+                << std::setprecision(p) << "ns\n";
+    if (timeIndividual)
+      std::cout << "Median: " << stats.times[getPercentileIndex(0.5)]
+                << "ns\np99: " << stats.times[getPercentileIndex(0.99)]
+                << "ns\np99.9: " << stats.times[getPercentileIndex(0.999)]
+                << "ns\n";
   };
-  auto totalTime{
-      std::chrono::duration_cast<std::chrono::nanoseconds>(end - start)
-          .count()};
 
-  std::streamsize p{std::cout.precision()};
-
-  std::cout << "Limits: " << stats.limits << "\nCancels: " << stats.cancels
-            << "\nMarkets: " << stats.markets
-            << "\nCancel Successes: " << stats.cancelSuccess << '\n';
-
-  std::cout << "Total time: " << totalTime << "\nTime per order: " << std::fixed
-            << std::setprecision(1) << static_cast<double>(totalTime) / nOrders
-            << std::defaultfloat << std::setprecision(p) << '\n';
-  if (timeIndividial)
-    std::cout << "Median: " << stats.times[getPercentileIndex(0.5)]
-              << "\np99: " << stats.times[getPercentileIndex(0.99)]
-              << "\np99.9: " << stats.times[getPercentileIndex(0.999)] << '\n';
+  test(false, true);
+  test(true, false);
 
   return 0;
 }
